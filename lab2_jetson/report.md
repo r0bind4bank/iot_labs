@@ -48,12 +48,12 @@ For each condition, we did 10 thumbs-up and 10 thumbs-down live trials. For ever
 | Initial thumbs model | 30 | Baseline | 15/20 = **75%** |
 | Initial thumbs model | 30 | Different background | 10/20 = **50%** |
 | Initial thumbs model | 30 | Distance/position shift | 10/20 = **50%** |
-| Initial thumbs model | 30 | Illumination or different user | 14/20 = **70%** |
+| Initial thumbs model | 30 | Illumination (lights off) | 14/20 = **70%** |
 | **Initial – overall** | 30 | 80 trials | 49/80 = **61.3%** |
 | Improved thumbs model | 50 | Baseline | 19/20 = **95%** |
 | Improved thumbs model | 50 | Different background | 20/20 = **100%** |
 | Improved thumbs model | 50 | Distance/position shift | 18/20 = **90%** |
-| Improved thumbs model | 50 | Illumination or different user | 18/20 = **90%** |
+| Improved thumbs model | 50 | Illumination (lights off) | 18/20 = **90%** |
 | **Improved – overall** | 50 | 80 trials | 75/80 = **93.8%** |
 
 For *different background* we hung a green jacket behind the hand; for *illumination* we turned off the room lights.
@@ -62,7 +62,7 @@ For *different background* we hung a green jacket behind the hand; for *illumina
 
 - **The initial model is biased towards `thumbs_up`.** It got 37/40 thumbs-up trials right but only 12/40 thumbs-down. With a different background or at a different distance, it predicted `thumbs_up` for **all** 10 thumbs-down trials, so its 50% there is chance level for a balanced test.
 - **The initial model's mistakes were confident.** The mean softmax score of its wrong predictions was 0.97, as high as for the correct ones (0.95). The output score therefore gives no warning when the input is out of distribution.
-- **The improved model fixed most of these errors.** It got 40/40 thumbs-up and 35/40 thumbs-down. All 5 remaining errors were thumbs-down classified as thumbs-up (distance/position: 2, illumination/user: 2, baseline: 1), and their mean confidence dropped to 0.88.
+- **The improved model fixed most of these errors.** It got 40/40 thumbs-up and 35/40 thumbs-down. All 5 remaining errors were thumbs-down classified as thumbs-up (distance/position: 2, illumination: 2, baseline: 1), and their mean confidence dropped to 0.88.
 
 **Interpretation:** The 30-image model was trained on one person, close to the camera, against one background. It learnt features that are correlated with those acquisition conditions, such as the size and position of the hand in the frame and the background, rather than the orientation of the thumb. As soon as these conditions changed, it fell back to one class. The 20 extra images of a second person at a larger distance did not add new classes or change the architecture, but they decorrelated the label from the person, scale and position. That raised the accuracy under every shifted condition (to 90–100%). The largest gains were for the background change (+50 pp) and the distance/position change (+40 pp).
 
@@ -170,7 +170,7 @@ Confusion matrix on the test set (rows = true class, columns = prediction):
 ## 6. Final Discussion
 
 1. **Which changes in the acquisition conditions had the largest effect on classification performance?**  
-   The **background change** and the **distance/position change**. Both dropped the initial model to 50% (chance level): it predicted `thumbs_up` for every thumbs-down trial. The illumination/user change was less harmful (70%), and even the baseline was only 75% because thumbs-down was the weaker class. In regression, the same kind of change (the face appearing lower in the frame than in training) multiplied the error by about 8 compared with the training images.
+   The **background change** and the **distance/position change**. Both dropped the initial model to 50% (chance level): it predicted `thumbs_up` for every thumbs-down trial. The illumination change was less harmful (70%), and even the baseline was only 75% because thumbs-down was the weaker class. In regression, the same kind of change (the face appearing lower in the frame than in training) multiplied the error by about 8 compared with the training images.
 
 2. **Why can adding diverse training data improve generalisation even if the architecture is unchanged?**  
    With 30 images taken under one set of conditions, the label is perfectly correlated with nuisance factors (person, scale, position, background). The network can minimise the training loss by using those factors, which do not transfer. Adding examples where those factors vary while the label stays the same breaks the correlation. The cheapest features that still fit the data then become the ones that describe the gesture or landmark itself. We saw this as +32.5 pp overall accuracy in thumbs (61.3% → 93.8%) and a 4.2× lower localisation error in FaceXY, with the same ResNet-18 in both cases.

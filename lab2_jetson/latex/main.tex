@@ -97,13 +97,13 @@ Model & Test condition & Correct & Accuracy \\
 Initial (30/class) & Baseline & 15/20 & 75\% \\
  & Different background & 10/20 & 50\% \\
  & Distance/position shift & 10/20 & 50\% \\
- & Illumination or different user & 14/20 & 70\% \\
+ & Illumination (lights off) & 14/20 & 70\% \\
  & \textbf{Overall} & 49/80 & \textbf{61.3\%} \\
 \midrule
 Improved (50/class) & Baseline & 19/20 & 95\% \\
  & Different background & 20/20 & 100\% \\
  & Distance/position shift & 18/20 & 90\% \\
- & Illumination or different user & 18/20 & 90\% \\
+ & Illumination (lights off) & 18/20 & 90\% \\
  & \textbf{Overall} & 75/80 & \textbf{93.8\%} \\
 \bottomrule
 \end{tabular}
@@ -114,7 +114,7 @@ Improved (50/class) & Baseline & 19/20 & 95\% \\
 \begin{itemize}[leftmargin=1.5em,itemsep=0.1em]
     \item \textbf{The initial model is biased towards \emph{thumbs\_up}.} It got 37/40 thumbs-up trials right but only 12/40 thumbs-down. With a different background or distance it predicted \emph{thumbs\_up} for \emph{all} 10 thumbs-down trials, so its 50\% there is chance level.
     \item \textbf{Its mistakes were confident.} The mean softmax score of wrong predictions was 0.97, as high as for correct ones (0.95), so the score gives no warning when the input is out of distribution.
-    \item \textbf{The improved model fixed most errors.} It got 40/40 thumbs-up and 35/40 thumbs-down. All 5 remaining errors were thumbs-down classified as thumbs-up (distance/position: 2, illumination/user: 2, baseline: 1), with a lower mean confidence of 0.88.
+    \item \textbf{The improved model fixed most errors.} It got 40/40 thumbs-up and 35/40 thumbs-down. All 5 remaining errors were thumbs-down classified as thumbs-up (distance/position: 2, illumination: 2, baseline: 1), with a lower mean confidence of 0.88.
 \end{itemize}
 
 \textbf{Interpretation.} The 30-image model was trained on one person, close to the camera, against one background. It learnt features correlated with those conditions (size and position of the hand, background) rather than thumb orientation, and fell back to one class when they changed. The 20 extra images of a second person at a larger distance added no classes and did not change the architecture, but they decorrelated the label from person, scale and position. Accuracy under every shifted condition rose to 90--100\%, with the largest gains for the background change (+50\,pp) and the distance/position change (+40\,pp).
@@ -256,7 +256,7 @@ angry & 1 & 0 & 6 & \textbf{3} \\
 \section{Final Discussion}
 
 \begin{enumerate}[leftmargin=1.5em,itemsep=0.3em]
-    \item \textbf{Which changes in acquisition conditions had the largest effect on classification?} The \textbf{background change} and the \textbf{distance/position change}. Both dropped the initial model to 50\% (chance): it predicted \emph{thumbs\_up} for every thumbs-down trial. The illumination/user change was less harmful (70\%), and even the baseline reached only 75\% because thumbs-down was the weaker class. In regression, the same kind of change (face lower in the frame than in training) multiplied the error by about 8 compared with the training images.
+    \item \textbf{Which changes in acquisition conditions had the largest effect on classification?} The \textbf{background change} and the \textbf{distance/position change}. Both dropped the initial model to 50\% (chance): it predicted \emph{thumbs\_up} for every thumbs-down trial. The illumination change was less harmful (70\%), and even the baseline reached only 75\% because thumbs-down was the weaker class. In regression, the same kind of change (face lower in the frame than in training) multiplied the error by about 8 compared with the training images.
 
     \item \textbf{Why can more diverse data improve generalisation with the same architecture?} With 30 images under one set of conditions, the label is perfectly correlated with nuisance factors (person, scale, position, background). The network can minimise the training loss using those factors, which do not transfer. Adding examples where they vary while the label stays fixed breaks the correlation, so the cheapest features that fit the data become those describing the gesture or landmark itself. We saw +32.5\,pp overall accuracy in thumbs (61.3\% $\to$ 93.8\%) and a 4.2$\times$ lower localisation error in FaceXY, with the same ResNet-18.
 
