@@ -3,7 +3,6 @@
 **Course:** Intelligent IoT – Master in Artificial Intelligence (UDC), 2026/2027  
 **Group members:** *[Add your names here]*
 
-> **Draft status (initial report).** All numbers below come from the files in `results/`. Items marked **TODO** need information that only the people who ran the trials have (exact test conditions, names). The figures (trial frames, landmark overlays) are not in this repository because they show our faces; they are still on the Jetson in `~/nvdli-data/results/` if we decide to include some.
 
 ---
 
@@ -57,7 +56,7 @@ For each condition, we did 10 thumbs-up and 10 thumbs-down live trials. For ever
 | Improved thumbs model | 50 | Illumination or different user | 18/20 = **90%** |
 | **Improved – overall** | 50 | 80 trials | 75/80 = **93.8%** |
 
-**TODO:** describe what "different background" and "illumination or different user" were exactly (which background, which light change, and whether the user was one of the two in the training set).
+For *different background* we hung a green jacket behind the hand; for *illumination* we turned off the room lights.
 
 **Error analysis:**
 
@@ -108,8 +107,8 @@ Raw data: `results/power/tegra_MAXN.log`, `results/power/tegra_5W.log`, `results
 
 - **Annotation convention:** `left_eye` / `right_eye` are the **subject's** left/right eye, so `left_eye` appears on the right side of the image. We checked that this was consistent in every saved sample.
 - **Training set (dataset `A`):**
-  - Initial: **20 images per landmark** (one person, various head poses).
-  - Improved: **+20 per landmark** (40 in total), with the face at different positions in the frame and at different distances. **TODO:** confirm whether a second person or other conditions were included.
+  - Initial: **20 images per landmark** (one person, same or similar face position with different head rotations).
+  - Improved: **+20 per landmark** (40 in total), taken with the camera more centred and with more variance in face position. No second person was added.
 - **Test set (dataset `B`):** **10 images per landmark** (30 in total), taken after the initial training and never used for training. Same person, different poses, and the face generally lower in the frame than in the initial training set.
 - **Training:**
   - Initial model: 10 epochs. We first trained 5, judged the live result to be poor, and continued for 5 more.
@@ -132,7 +131,7 @@ Per-image errors: `results/face/errors_initial.csv`, `results/face/errors_improv
 - **`left_eye` is the weakest landmark (27.3 px).** Its predictions are systematically shifted down, towards the nose. It is the next candidate for targeted data collection.
 - **Known label issue:** one `nose` training image (`137_41_bcc4e022-….jpg`) was clicked on the eye instead of the nose. We left it in the dataset. With 20–40 samples per landmark, a single wrong label can bias the prediction noticeably.
 
-**TODO (optional):** live test of the improved model with a person who is not in any dataset (step 5 of the guide). One or two sentences on how well it followed their landmarks.
+*No live test with a person outside the datasets was done.*
 
 ---
 
@@ -140,8 +139,8 @@ Per-image errors: `results/face/errors_initial.csv`, `results/face/errors_improv
 
 We also trained the four-class facial-expression classifier from the guide's optional exercise, with `CATEGORIES = ['none', 'happy', 'sad', 'angry']`. It is the same ResNet-18 transfer-learning set-up as the thumbs model, with `fc = Linear(512, 4)`, trained in the stock `classification_interactive.ipynb`. As the guide notes, the model classifies visible facial expressions only, not emotional state.
 
-- **Training set (`emotions_A`):** 20 images per class (80 in total). **TODO:** number of epochs, who posed, and how exaggerated the expressions were.
-- **Test set (`emotions_B`):** 10 images per class (11 for `sad`, 41 in total), collected after the training set and never used for training. **TODO:** describe the test conditions (same person? other background or distance?).
+- **Training set (`emotions_A`):** 20 images per class (80 in total). All posed by one person (David Florez), trained for 5 epochs.
+- **Test set (`emotions_B`):** 10 images per class (11 for `sad`, 41 in total), collected after the training set and never used for training. Same person and same setup as the training set.
 - **Evaluation:** offline on both sets with the saved model (`models/emotions/model.pth`), using the same image loading as the training dataset (`results/emotions/eval.csv`). The 93.8% accuracy on `emotions_A` confirms that the model was trained on A, so B is a genuine held-out test.
 
 | Dataset | none | happy | sad | angry | **Accuracy** |
@@ -183,7 +182,7 @@ Confusion matrix on the test set (rows = true class, columns = prediction):
    When the node runs from a battery, solar panel or a power supply with a limited budget, or is passively cooled in an enclosure, and the application only needs occasional decisions or a few frames per second. Examples are presence or gesture triggers, periodic inspection, or wildlife and occupancy counting. In those cases, the power ceiling and the temperature limit the design, and latency below about 70 ms brings no benefit. MAXN is preferable when the decision must keep up with a fast-changing scene (interactive control, robotics, safety monitoring).
 
 5. **Did the regression model generalise to poses, distances, or users that were not well represented in the training dataset?**  
-   The initial model did not: with 20 images per landmark, it produced nearly constant predictions on unseen poses (74 px mean error, against about 8 px on its training images). After adding 20 samples per landmark with more varied face positions and distances, it generalised to the same unseen test poses with a 17.7 px mean error. It remains weakest on `left_eye`. **TODO:** add the result of the live test with an unseen user, if done.
+   The initial model did not: with 20 images per landmark, it produced nearly constant predictions on unseen poses (74 px mean error, against about 8 px on its training images). After adding 20 samples per landmark with more varied face positions and distances, it generalised to the same unseen test poses with a 17.7 px mean error. It remains weakest on `left_eye`. Generalisation to unseen users was not tested.
 
 **Conclusion:** On the Jetson Nano, the limiting factor was the dataset rather than the model. The same pretrained ResNet-18 went from chance level to 90–100% accuracy and from 74 px to 18 px error only by changing the training data. The hardware side brought its own constraint: the choice of power mode trades frame rate against power and heat, not energy efficiency. Deploying AI at the edge therefore requires designing the dataset, the model and the energy budget together.
 

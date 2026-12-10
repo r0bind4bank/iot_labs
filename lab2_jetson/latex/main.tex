@@ -84,6 +84,8 @@ Both were trained for \textbf{2 epochs}, not the 10 (+5) of the guide. Training 
 
 \subsection{Generalisation experiment (20 live trials per condition)}
 
+The shifted conditions were created as follows: for \emph{different background} we hung a green jacket behind the hand, and for \emph{illumination} we turned off the room lights.
+
 For each condition we did 10 thumbs-up and 10 thumbs-down live trials. The operator clicked the true class and \code{TrialLogger} classified the current camera frame and logged the prediction.
 
 \begin{table}[H]
@@ -174,7 +176,7 @@ The latency CSV holds three MAXN runs (38.2, 40.2 and 38.9\,ms). The first two r
 
 \begin{itemize}[leftmargin=1.5em,itemsep=0.1em]
     \item \textbf{Annotation convention:} \code{left\_eye}/\code{right\_eye} are the \emph{subject's} left/right eye, so \code{left\_eye} appears on the right side of the image. This was checked in every saved sample.
-    \item \textbf{Training set (dataset A):} initial, \textbf{20 images per landmark} (one person, various head poses); improved, \textbf{+20 per landmark} (40 in total) with the face at different positions and distances.
+    \item \textbf{Training set (dataset A):} initial, \textbf{20 images per landmark} (one person, same or similar face position with different head rotations); improved, \textbf{+20 per landmark} (40 in total), taken with the camera more centred and with more variance in face position. No second person was added.
     \item \textbf{Test set (dataset B):} \textbf{10 images per landmark} (30 in total), taken after the initial training and never used for training. Same person, different poses, face generally lower in the frame than in the initial training set.
     \item \textbf{Training:} the initial model ran 10 epochs (we first trained 5, judged the live result poor, and continued for 5 more). The improved model is the initial model fine-tuned for \textbf{5 additional epochs} on the extended dataset, as in the guide.
     \item \textbf{Metric:} \code{edge\_eval.regression\_eval()} computes the Euclidean error between predicted and clicked position on each test image, loading images as in training and without augmentation. Errors are reported in pixels on the $224\times224$ image and normalised by the diagonal ($\sqrt{224^2+224^2}=316.8$\,px).
@@ -209,8 +211,8 @@ Improved FaceXY & 40 & 10\,+\,5 & 16.1 & 27.3 & 9.7 & \textbf{17.7\,px} & 0.056 
 We also trained the four-class facial-expression classifier of the guide's optional exercise, with classes \code{none}, \code{happy}, \code{sad} and \code{angry}. It uses the same ResNet-18 transfer-learning set-up as the thumbs model, with \code{fc = Linear(512, 4)}, trained in the stock classification notebook. As the guide notes, the model classifies visible facial expressions only, not emotional state.
 
 \begin{itemize}[leftmargin=1.5em,itemsep=0.1em]
-    \item \textbf{Training set (\code{emotions\_A}):} 20 images per class (80 in total).
-    \item \textbf{Test set (\code{emotions\_B}):} 10 images per class (11 for \code{sad}, 41 in total), collected after the training set and never used for training.
+    \item \textbf{Training set (\code{emotions\_A}):} 20 images per class (80 in total), all posed by one person (David Florez), trained for 5 epochs.
+    \item \textbf{Test set (\code{emotions\_B}):} 10 images per class (11 for \code{sad}, 41 in total), collected after the training set and never used for training, with the same person and the same setup as the training set.
     \item \textbf{Evaluation:} offline on both sets with the saved model, using the same image loading as the training dataset. The 93.8\% accuracy on \code{emotions\_A} confirms the model was trained on A, so B is a genuine held-out test.
 \end{itemize}
 
@@ -262,7 +264,7 @@ angry & 1 & 0 & 6 & \textbf{3} \\
 
     \item \textbf{When prioritise low power over low latency?} When the node runs from a battery, solar panel or limited supply, or is passively cooled in an enclosure, and only needs occasional decisions or a few FPS: presence or gesture triggers, periodic inspection, wildlife or occupancy counting. There, power and temperature limit the design and latency below about 70\,ms brings no benefit. MAXN is preferable when the decision must keep up with a fast-changing scene (interactive control, robotics, safety monitoring).
 
-    \item \textbf{Did the regression model generalise to unseen poses, distances or users?} The initial model did not: with 20 images per landmark it produced nearly constant predictions on unseen poses (74\,px mean error vs about 8\,px on its training images). After adding 20 samples per landmark with more varied positions and distances, it reached a 17.7\,px mean error on the same unseen poses. It remains weakest on \code{left\_eye}. Generalisation to unseen \emph{users} was not tested.
+    \item \textbf{Did the regression model generalise to unseen poses, distances or users?} The initial model did not: with 20 images per landmark it produced nearly constant predictions on unseen poses (74\,px mean error vs about 8\,px on its training images). After adding 20 samples per landmark with more varied positions and distances, it reached a 17.7\,px mean error on the same unseen poses. It remains weakest on \code{left\_eye}. Generalisation to unseen \emph{users} was not tested, and no live test with an unseen person was done.
 \end{enumerate}
 
 \textbf{Conclusion.} On the Jetson Nano the limiting factor was the dataset rather than the model. The same pretrained ResNet-18 went from chance level to 90--100\% accuracy and from 74\,px to 18\,px error only by changing the training data. On the hardware side, the power mode trades frame rate against power and heat, not energy efficiency. Deploying AI at the edge therefore requires designing the dataset, the model and the energy budget together.
