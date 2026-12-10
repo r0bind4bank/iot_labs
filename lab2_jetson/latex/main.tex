@@ -1,0 +1,223 @@
+\documentclass[a4paper,10.5pt]{article}
+
+\input{template/preamble.tex}
+
+% --- Project-specific variables ---
+\newcommand{\subjectname}{Intelligent IoT}
+\newcommand{\masterprogram}{Master in Artificial Intelligence (MIA)}
+\newcommand{\reporttitle}{Lab 2: Edge AI on NVIDIA Jetson Nano}
+\newcommand{\students}{Szymon Niewiadomski (\href{mailto:s.niewiadomski@udc.es}{s.niewiadomski@udc.es})\\
+Stanisław Dobrzyński (\href{mailto:s.dobrzyski@udc.es}{s.dobrzyski@udc.es})\\
+David Florez Mazuera (\href{mailto:d.florez@udc.es}{d.florez@udc.es})}
+\newcommand{\frontpageimage}{images/portada.png}
+
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{listings}
+
+\definecolor{accent}{RGB}{0,84,159}
+
+\geometry{margin=2cm}
+\setlength{\parskip}{0.25em}
+\setlength{\parindent}{0pt}
+\setcounter{secnumdepth}{2}
+
+\titleformat{\section}{\Large\bfseries\color{accent}}{\thesection}{0.6em}{}
+\titlespacing*{\section}{0pt}{0.7em}{0.3em}
+\titleformat{\subsection}{\large\bfseries\color{accent}}{\thesubsection}{0.6em}{}
+\titlespacing*{\subsection}{0pt}{0.6em}{0.2em}
+
+\newcommand{\code}[1]{\texttt{\small #1}}
+\captionsetup{font=small}
+
+\hypersetup{
+    pdftitle={\reporttitle},
+    pdfauthor={Szymon Niewiadomski; Stanisław Dobrzyński; David Florez Mazuera},
+}
+
+\begin{document}
+
+\input{template/frontpage.tex}
+
+%==================================================================
+\section{Platform and Setup}
+
+\begin{itemize}[leftmargin=1.5em,itemsep=0.1em]
+    \item \textbf{Hardware:} NVIDIA Jetson Nano Developer Kit (4\,GB), Raspberry Pi Camera v2 on the MIPI CSI connector, 4\,GB swap file on the microSD card.
+    \item \textbf{Software:} JetPack L4T R32.7.1, NVIDIA DLI container \code{dli-nano-ai:v2.0.2-r32.7.1} (Python 3.6.9, PyTorch 1.10.0, torchvision 0.11), JupyterLab on port 8888.
+    \item \textbf{Camera fix:} our camera module is mounted upside down, so we subclassed \code{jetcam.CSICamera} (\code{FlippedCSICamera}) to add \code{nvvidconv flip-method=2} (180\textdegree{} rotation) to the GStreamer pipeline. The stock regression notebook defaults to a USB camera, so we added the same class there.
+    \item \textbf{Evaluation tooling:} the DLI notebooks collect data, train and show live predictions, but record no metrics. We added \code{ml/edge\_eval.py} (live-trial logger, latency/FPS benchmark, offline regression error) and \code{ml/tegrastats\_summary.py} (averages a \code{tegrastats} log). The two DLI notebooks were copied with these cells appended; the originals were left untouched.
+    \item \textbf{Notebook changes in the copies:} the \emph{Train} button always trains on dataset \code{A}, so selecting \code{B} cannot accidentally train on the test set. We also removed the stock regression notebook's automatic \emph{save model} call, which overwrote any saved model with an untrained one each time the cell ran.
+\end{itemize}
+
+\textbf{Model (both tasks).} ResNet-18 pretrained on ImageNet with the final layer replaced: \code{Linear(512, 2)} for thumbs and \code{Linear(512, 6)} for FaceXY ($x,y$ for three landmarks). Training uses the DLI defaults: Adam (lr\,=\,$10^{-3}$), batch size 8, \code{ColorJitter(0.2, 0.2, 0.2, 0.2)}, $224\times224$ input, all layers fine-tuned. The loss is cross-entropy for classification and MSE on coordinates normalised to $[-1,1]$ for regression.
+
+%==================================================================
+\section{Thumbs Classification and Generalisation}
+
+\subsection{Dataset and training protocol}
+
+All images were collected with the notebook's data-collection widget ($224\times224$).
+
+\begin{table}[H]
+\centering
+\begin{tabular}{@{}lrp{0.68\textwidth}@{}}
+\toprule
+Subset & Images / class & Content \\
+\midrule
+First 30 & 30 & One person, close to the camera, same background and illumination, varied thumb angle and hand \\
+Next 20 & 20 & A second person, further from the camera (upper body visible), same room \\
+\textbf{Total} & \textbf{50} & 100 images \\
+\bottomrule
+\end{tabular}
+\caption{Thumbs dataset.}
+\end{table}
+
+We collected all 50 images per class before training and built the two models of the comparison as follows:
+\begin{itemize}[leftmargin=1.5em,itemsep=0.1em]
+    \item \textbf{Improved model:} all 50 images/class, trained from the ImageNet weights.
+    \item \textbf{Initial model:} only the first 30 images/class (oldest by timestamp), trained from fresh ImageNet weights with a fresh optimiser. The dataset was restricted in memory; no files were deleted.
+\end{itemize}
+Both were trained for \textbf{2 epochs}, not the 10 (+5) of the guide. Training accuracy was already saturated after 1--2 epochs, and using the same number of epochs means the only difference between the models is the data (about 16 optimiser steps for the initial model and 26 for the improved one).
+
+\subsection{Generalisation experiment (20 live trials per condition)}
+
+For each condition we did 10 thumbs-up and 10 thumbs-down live trials. The operator clicked the true class and \code{TrialLogger} classified the current camera frame and logged the prediction.
+
+\begin{table}[H]
+\centering
+\begin{tabular}{@{}llrr@{}}
+\toprule
+Model & Test condition & Correct & Accuracy \\
+\midrule
+Initial (30/class) & Baseline & 15/20 & 75\% \\
+ & Different background & 10/20 & 50\% \\
+ & Distance/position shift & 10/20 & 50\% \\
+ & Illumination or different user & 14/20 & 70\% \\
+ & \textbf{Overall} & 49/80 & \textbf{61.3\%} \\
+\midrule
+Improved (50/class) & Baseline & 19/20 & 95\% \\
+ & Different background & 20/20 & 100\% \\
+ & Distance/position shift & 18/20 & 90\% \\
+ & Illumination or different user & 18/20 & 90\% \\
+ & \textbf{Overall} & 75/80 & \textbf{93.8\%} \\
+\bottomrule
+\end{tabular}
+\caption{Live-trial accuracy of the thumbs models under shifted acquisition conditions.}
+\end{table}
+
+\textbf{Error analysis.}
+\begin{itemize}[leftmargin=1.5em,itemsep=0.1em]
+    \item \textbf{The initial model is biased towards \emph{thumbs\_up}.} It got 37/40 thumbs-up trials right but only 12/40 thumbs-down. With a different background or distance it predicted \emph{thumbs\_up} for \emph{all} 10 thumbs-down trials, so its 50\% there is chance level.
+    \item \textbf{Its mistakes were confident.} The mean softmax score of wrong predictions was 0.97, as high as for correct ones (0.95), so the score gives no warning when the input is out of distribution.
+    \item \textbf{The improved model fixed most errors.} It got 40/40 thumbs-up and 35/40 thumbs-down. All 5 remaining errors were thumbs-down classified as thumbs-up (distance/position: 2, illumination/user: 2, baseline: 1), with a lower mean confidence of 0.88.
+\end{itemize}
+
+\textbf{Interpretation.} The 30-image model was trained on one person, close to the camera, against one background. It learnt features correlated with those conditions (size and position of the hand, background) rather than thumb orientation, and fell back to one class when they changed. The 20 extra images of a second person at a larger distance added no classes and did not change the architecture, but they decorrelated the label from person, scale and position. Accuracy under every shifted condition rose to 90--100\%, with the largest gains for the background change (+50\,pp) and the distance/position change (+40\,pp).
+
+%==================================================================
+\section{Edge-AI Experiment: MAXN vs 5\,W}
+
+\textbf{Method.} The improved thumbs model ran in live mode with a hand alternating gestures in front of the camera.
+\begin{itemize}[leftmargin=1.5em,itemsep=0.1em]
+    \item \textbf{Power and load:} \code{sudo tegrastats --interval 1000} for 60\,s per mode (\code{sudo} is needed, otherwise the \code{POM\_*} power rails are not reported), averaged with \code{ml/tegrastats\_summary.py}.
+    \item \textbf{Latency:} \code{edge\_eval.measure\_latency()} timed 200 iterations of preprocessing, forward pass and copy to the CPU on a camera frame, after 20 warm-up iterations, with the live loop stopped.
+    \item \textbf{Power modes:} \code{nvpmodel -m 0} (MAXN) and \code{nvpmodel -m 1} (5\,W). The board state from sysfs (CPUs online, maximum GPU frequency) was recorded to confirm the mode.
+\end{itemize}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}lrr@{}}
+\toprule
+ & MAXN & 5\,W \\
+\midrule
+CPUs online / GPU max & 4 cores / 921.6\,MHz & 2 cores / 614.4\,MHz \\
+GPU utilisation & 78\% & 62\% \\
+CPU utilisation & 47\% & 91\% \\
+Memory use & 3.62 / 3.96\,GB & 3.62 / 3.96\,GB \\
+GPU / CPU temperature & 77.3 / 78.3\,\textdegree{}C & 70.3 / 71.3\,\textdegree{}C \\
+Power (5\,V in) & \textbf{8.87\,W} (GPU 3.89, CPU 1.84) & \textbf{5.16\,W} (GPU 1.56, CPU 0.88) \\
+Latency (mean / p95) & \textbf{38.9 / 42.7\,ms} & \textbf{68.2 / 78.2\,ms} \\
+Throughput & \textbf{25.7\,FPS} & \textbf{14.7\,FPS} \\
+Energy per frame & 345\,mJ & 351\,mJ \\
+\bottomrule
+\end{tabular}
+\caption{Jetson Nano power modes running the improved thumbs model.}
+\end{table}
+
+The latency CSV holds three MAXN runs (38.2, 40.2 and 38.9\,ms). The first two ran before training, but the computation does not depend on the weights; the table uses the last one, measured right before switching to 5\,W.
+
+\textbf{Analysis.}
+\begin{itemize}[leftmargin=1.5em,itemsep=0.1em]
+    \item \textbf{Speed vs power.} MAXN is \textbf{1.75$\times$ faster} (38.9\,$\to$\,68.2\,ms) and draws \textbf{1.72$\times$ more power} (5.16\,$\to$\,8.87\,W).
+    \item \textbf{Energy per inference is practically identical:} 8.87\,W\,/\,25.7\,FPS $\approx$ 345\,mJ/frame vs 5.16\,W\,/\,14.7\,FPS $\approx$ 351\,mJ/frame. The 5\,W mode does not make inference more efficient; it caps instantaneous power and gives up throughput.
+    \item \textbf{In 5\,W the CPU becomes the bottleneck.} With two cores, CPU load rises to 91\% while the GPU is less busy (62\% vs 78\%). The Python live loop, camera pipeline and preprocessing do not fit on two cores, so part of the slowdown is CPU-bound.
+    \item \textbf{5\,W runs about 7\,\textdegree{}C cooler} on both GPU and CPU.
+    \item \textbf{Memory is nearly full in both modes} (3.6 of 4\,GB, about 0.5\,GB in swap), as JupyterLab, the camera pipeline and PyTorch/CUDA share the RAM.
+    \item \textbf{Caveat:} \code{POM\_5V\_IN} measures the whole board (including the camera), which is why the ``5\,W'' mode reads 5.2\,W at the input.
+\end{itemize}
+
+\textbf{Is MAXN worth it?}
+\begin{itemize}[leftmargin=1.5em,itemsep=0.1em]
+    \item \textbf{Continuous real-time monitoring} (e.g.\ gesture control at $\ge$20\,FPS): only MAXN meets the requirement, so the extra 3.7\,W is justified.
+    \item \textbf{Battery-powered or thermally constrained nodes} where a few FPS suffice: 5\,W keeps power and temperature lower with no penalty in energy per inference.
+    \item \textbf{Duty-cycled operation} (wake, classify, sleep): energy per frame is the same, so the faster mode finishes sooner and returns to idle earlier; MAXN is no disadvantage here.
+\end{itemize}
+
+%==================================================================
+\section{FaceXY Regression}
+
+\subsection{Data and protocol}
+
+\begin{itemize}[leftmargin=1.5em,itemsep=0.1em]
+    \item \textbf{Annotation convention:} \code{left\_eye}/\code{right\_eye} are the \emph{subject's} left/right eye, so \code{left\_eye} appears on the right side of the image. This was checked in every saved sample.
+    \item \textbf{Training set (dataset A):} initial, \textbf{20 images per landmark} (one person, various head poses); improved, \textbf{+20 per landmark} (40 in total) with the face at different positions and distances.
+    \item \textbf{Test set (dataset B):} \textbf{10 images per landmark} (30 in total), taken after the initial training and never used for training. Same person, different poses, face generally lower in the frame than in the initial training set.
+    \item \textbf{Training:} the initial model ran 10 epochs (we first trained 5, judged the live result poor, and continued for 5 more). The improved model is the initial model fine-tuned for \textbf{5 additional epochs} on the extended dataset, as in the guide.
+    \item \textbf{Metric:} \code{edge\_eval.regression\_eval()} computes the Euclidean error between predicted and clicked position on each test image, loading images as in training and without augmentation. Errors are reported in pixels on the $224\times224$ image and normalised by the diagonal ($\sqrt{224^2+224^2}=316.8$\,px).
+\end{itemize}
+
+\subsection{Results}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+Model & Samples/lm. & Epochs & nose & left eye & right eye & \textbf{Mean error} & Norm. \\
+\midrule
+Initial FaceXY & 20 & 10 & 75.5 & 58.8 & 88.2 & \textbf{74.2\,px} & 0.234 \\
+Improved FaceXY & 40 & 10\,+\,5 & 16.1 & 27.3 & 9.7 & \textbf{17.7\,px} & 0.056 \\
+\bottomrule
+\end{tabular}
+\caption{Localisation error (px) on dataset B (30 unseen poses). Medians: 73.9 / 55.1 / 85.7 (initial) and 13.6 / 26.7 / 7.8 (improved).}
+\end{table}
+
+\begin{itemize}[leftmargin=1.5em,itemsep=0.1em]
+    \item \textbf{The initial model overfitted.} On a subset of its own training images the error was only about 6--10\,px, but 74\,px on the test poses. It predicted almost the same point (upper right of the head) for every test image and landmark: it memorised where the face usually was in the 20 training images instead of locating landmarks. The test set had the face lower in the frame, and that shift broke it.
+    \item \textbf{The improved model reduced the mean error 4.2$\times$, to 17.7\,px (5.6\% of the diagonal).} The extra samples covered more positions and distances. \code{right\_eye} (9.7\,px) and \code{nose} (16.1\,px) are within roughly one eye-width of the target.
+    \item \textbf{\code{left\_eye} is the weakest landmark (27.3\,px)}, with predictions systematically shifted down towards the nose. It is the next candidate for targeted data collection.
+    \item \textbf{Known label issue:} one \code{nose} training image was clicked on the eye instead of the nose and left in the dataset. With 20--40 samples per landmark, a single wrong label can bias the prediction noticeably.
+\end{itemize}
+
+%==================================================================
+\section{Final Discussion}
+
+\begin{enumerate}[leftmargin=1.5em,itemsep=0.3em]
+    \item \textbf{Which changes in acquisition conditions had the largest effect on classification?} The \textbf{background change} and the \textbf{distance/position change}. Both dropped the initial model to 50\% (chance): it predicted \emph{thumbs\_up} for every thumbs-down trial. The illumination/user change was less harmful (70\%), and even the baseline reached only 75\% because thumbs-down was the weaker class. In regression, the same kind of change (face lower in the frame than in training) multiplied the error by about 8 compared with the training images.
+
+    \item \textbf{Why can more diverse data improve generalisation with the same architecture?} With 30 images under one set of conditions, the label is perfectly correlated with nuisance factors (person, scale, position, background). The network can minimise the training loss using those factors, which do not transfer. Adding examples where they vary while the label stays fixed breaks the correlation, so the cheapest features that fit the data become those describing the gesture or landmark itself. We saw +32.5\,pp overall accuracy in thumbs (61.3\% $\to$ 93.8\%) and a 4.2$\times$ lower localisation error in FaceXY, with the same ResNet-18.
+
+    \item \textbf{Main trade-off between MAXN and 5\,W?} Throughput and latency versus instantaneous power and heat. MAXN gives 1.75$\times$ higher FPS (25.7 vs 14.7) for 1.72$\times$ higher power (8.9 vs 5.2\,W) and about 7\,\textdegree{}C higher temperature. Energy per inference is essentially the same ($\approx$345--351\,mJ/frame). In 5\,W the bottleneck also moves from the GPU to the two remaining CPU cores.
+
+    \item \textbf{When prioritise low power over low latency?} When the node runs from a battery, solar panel or limited supply, or is passively cooled in an enclosure, and only needs occasional decisions or a few FPS: presence or gesture triggers, periodic inspection, wildlife or occupancy counting. There, power and temperature limit the design and latency below about 70\,ms brings no benefit. MAXN is preferable when the decision must keep up with a fast-changing scene (interactive control, robotics, safety monitoring).
+
+    \item \textbf{Did the regression model generalise to unseen poses, distances or users?} The initial model did not: with 20 images per landmark it produced nearly constant predictions on unseen poses (74\,px mean error vs about 8\,px on its training images). After adding 20 samples per landmark with more varied positions and distances, it reached a 17.7\,px mean error on the same unseen poses. It remains weakest on \code{left\_eye}. Generalisation to unseen \emph{users} was not tested.
+\end{enumerate}
+
+\textbf{Conclusion.} On the Jetson Nano the limiting factor was the dataset rather than the model. The same pretrained ResNet-18 went from chance level to 90--100\% accuracy and from 74\,px to 18\,px error only by changing the training data. On the hardware side, the power mode trades frame rate against power and heat, not energy efficiency. Deploying AI at the edge therefore requires designing the dataset, the model and the energy budget together.
+
+\end{document}
