@@ -136,7 +136,39 @@ Per-image errors: `results/face/errors_initial.csv`, `results/face/errors_improv
 
 ---
 
-## 5. Final Discussion
+## 5. Optional Extension: Facial-Expression Classification
+
+We also trained the four-class facial-expression classifier from the guide's optional exercise, with `CATEGORIES = ['none', 'happy', 'sad', 'angry']`. It is the same ResNet-18 transfer-learning set-up as the thumbs model, with `fc = Linear(512, 4)`, trained in the stock `classification_interactive.ipynb`. As the guide notes, the model classifies visible facial expressions only, not emotional state.
+
+- **Training set (`emotions_A`):** 20 images per class (80 in total). **TODO:** number of epochs, who posed, and how exaggerated the expressions were.
+- **Test set (`emotions_B`):** 10 images per class (11 for `sad`, 41 in total), collected after the training set and never used for training. **TODO:** describe the test conditions (same person? other background or distance?).
+- **Evaluation:** offline on both sets with the saved model (`models/emotions/model.pth`), using the same image loading as the training dataset (`results/emotions/eval.csv`). The 93.8% accuracy on `emotions_A` confirms that the model was trained on A, so B is a genuine held-out test.
+
+| Dataset | none | happy | sad | angry | **Accuracy** |
+|---|---:|---:|---:|---:|---:|
+| `emotions_A` (training) | 17/20 | 19/20 | 20/20 | 19/20 | 75/80 = **93.8%** |
+| `emotions_B` (held-out test) | 6/10 | 8/10 | 11/11 | 3/10 | 28/41 = **68.3%** |
+
+Confusion matrix on the test set (rows = true class, columns = prediction):
+
+| true \ pred | none | happy | sad | angry |
+|---|---:|---:|---:|---:|
+| none | **6** | 0 | 4 | 0 |
+| happy | 0 | **8** | 2 | 0 |
+| sad | 0 | 0 | **11** | 0 |
+| angry | 1 | 0 | 6 | **3** |
+
+**Analysis:**
+
+- **Overall result.** 68.3% on unseen images is well above chance (25% for four classes), but 25.5 pp below the training-set accuracy. With 20 images per class, the model generalises only partially, the same pattern as in the thumbs and FaceXY experiments.
+- **Errors collapse into `sad`.** 12 of the 13 test errors were predicted as `sad`: 6 `angry`, 4 `none` and 2 `happy`. `sad` has perfect recall (11/11) because the model uses it as the default class when it is unsure. This is the same kind of bias that the 30-image thumbs model showed towards `thumbs_up`.
+- **`angry` is the hardest class (3/10).** `angry`, `sad` and `none` mostly differ in subtle cues (eyebrows, mouth corners) that are only a few pixels in a 224×224 image of the whole head and shoulders. `happy` (a visible smile) is the easiest of the non-default classes (8/10).
+- **Low confidence signals the errors.** The mean confidence of the wrong test predictions was 0.68, against 0.83 for the correct ones. Unlike the initial thumbs model, this model's softmax score does carry some signal about its errors.
+- **Next step (as in the guide):** add images of `angry` and `none` under the test conditions, ideally from a second person, and retrain for a few more epochs.
+
+---
+
+## 6. Final Discussion
 
 1. **Which changes in the acquisition conditions had the largest effect on classification performance?**  
    The **background change** and the **distance/position change**. Both dropped the initial model to 50% (chance level): it predicted `thumbs_up` for every thumbs-down trial. The illumination/user change was less harmful (70%), and even the baseline was only 75% because thumbs-down was the weaker class. In regression, the same kind of change (the face appearing lower in the frame than in training) multiplied the error by about 8 compared with the training images.
@@ -157,7 +189,7 @@ Per-image errors: `results/face/errors_initial.csv`, `results/face/errors_improv
 
 ---
 
-## 6. Submitted Files
+## 7. Submitted Files
 
 | Path | Content |
 |---|---|
@@ -168,6 +200,8 @@ Per-image errors: `results/face/errors_initial.csv`, `results/face/errors_improv
 | `ml/notebooks/*_ml.ipynb` | DLI notebooks with our camera class, training fixes and evaluation cells |
 | `models/thumbs/model_{initial,improved}.pth` | Thumbs ResNet-18 state dicts (`fc = Linear(512, 2)`; initial = 30 img/class, improved = 50 img/class) |
 | `models/face/model_{initial,improved}.pth` | FaceXY ResNet-18 state dicts (`fc = Linear(512, 6)`; initial = 20 img/landmark, improved = 40) |
+| `models/emotions/model.pth` | Facial-expression ResNet-18 state dict (`fc = Linear(512, 4)`, classes `['none', 'happy', 'sad', 'angry']`) |
+| `results/emotions/eval.csv` | Per-image predictions of the emotions model on `emotions_A` and `emotions_B` |
 | `results/thumbs/trials.csv` | All 160 live trials (model, condition, truth, prediction, confidence) |
 | `results/thumbs/latency.csv` | Latency/FPS measurements |
 | `results/power/tegra_*.log` | Raw `tegrastats` logs (60 s each) |
