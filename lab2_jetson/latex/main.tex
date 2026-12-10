@@ -204,6 +204,53 @@ Improved FaceXY & 40 & 10\,+\,5 & 16.1 & 27.3 & 9.7 & \textbf{17.7\,px} & 0.056 
 \end{itemize}
 
 %==================================================================
+\section{Optional Extension: Facial-Expression Classification}
+
+We also trained the four-class facial-expression classifier of the guide's optional exercise, with classes \code{none}, \code{happy}, \code{sad} and \code{angry}. It uses the same ResNet-18 transfer-learning set-up as the thumbs model, with \code{fc = Linear(512, 4)}, trained in the stock classification notebook. As the guide notes, the model classifies visible facial expressions only, not emotional state.
+
+\begin{itemize}[leftmargin=1.5em,itemsep=0.1em]
+    \item \textbf{Training set (\code{emotions\_A}):} 20 images per class (80 in total).
+    \item \textbf{Test set (\code{emotions\_B}):} 10 images per class (11 for \code{sad}, 41 in total), collected after the training set and never used for training.
+    \item \textbf{Evaluation:} offline on both sets with the saved model, using the same image loading as the training dataset. The 93.8\% accuracy on \code{emotions\_A} confirms the model was trained on A, so B is a genuine held-out test.
+\end{itemize}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Dataset & none & happy & sad & angry & \textbf{Accuracy} \\
+\midrule
+\code{emotions\_A} (training) & 17/20 & 19/20 & 20/20 & 19/20 & 75/80 = \textbf{93.8\%} \\
+\code{emotions\_B} (held-out) & 6/10 & 8/10 & 11/11 & 3/10 & 28/41 = \textbf{68.3\%} \\
+\bottomrule
+\end{tabular}
+\caption{Per-class correct predictions of the expression model.}
+\end{table}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+true $\backslash$ predicted & none & happy & sad & angry \\
+\midrule
+none & \textbf{6} & 0 & 4 & 0 \\
+happy & 0 & \textbf{8} & 2 & 0 \\
+sad & 0 & 0 & \textbf{11} & 0 \\
+angry & 1 & 0 & 6 & \textbf{3} \\
+\bottomrule
+\end{tabular}
+\caption{Confusion matrix on the held-out test set.}
+\end{table}
+
+\begin{itemize}[leftmargin=1.5em,itemsep=0.1em]
+    \item \textbf{Overall.} 68.3\% on unseen images is well above chance (25\%), but 25.5\,pp below the training-set accuracy. With 20 images per class the model generalises only partially, the same pattern as in the thumbs and FaceXY experiments.
+    \item \textbf{Errors collapse into \code{sad}.} 12 of the 13 test errors were predicted as \code{sad}: 6 \code{angry}, 4 \code{none} and 2 \code{happy}. \code{sad} has perfect recall (11/11) because the model uses it as the default class when unsure, the same bias the 30-image thumbs model showed towards \emph{thumbs\_up}.
+    \item \textbf{\code{angry} is the hardest class (3/10).} \code{angry}, \code{sad} and \code{none} differ mostly in subtle cues (eyebrows, mouth corners) that span only a few pixels in a $224\times224$ image of the whole head and shoulders. \code{happy} (a visible smile) is the easiest of the non-default classes (8/10).
+    \item \textbf{Low confidence signals errors.} The mean confidence of wrong test predictions was 0.68, against 0.83 for correct ones. Unlike the initial thumbs model, the softmax score carries some signal about its errors.
+    \item \textbf{Next step (as in the guide):} add \code{angry} and \code{none} images under the test conditions, ideally from a second person, and retrain for a few more epochs.
+\end{itemize}
+
+%==================================================================
 \section{Final Discussion}
 
 \begin{enumerate}[leftmargin=1.5em,itemsep=0.3em]
